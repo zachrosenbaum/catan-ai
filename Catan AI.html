@@ -1,0 +1,204 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catan AI</title><script src="theme.js"></script><link rel="stylesheet" href="styles.css">
+<script defer src="trained-opening.js"></script><script defer src="engine.js"></script><script defer src="app.js"></script><script defer src="advisor-strategy.js"></script><script defer src="advisor.js"></script>
+</head>
+<body>
+<header class="app-header"><div class="mark" aria-hidden="true"><span>⬢</span></div><div><h1>Catan AI</h1><p>Strategy lab and live game tracker</p></div><button id="theme-toggle" type="button" aria-label="Switch color theme"><span id="theme-icon" aria-hidden="true">☀</span> <span id="theme-label">Light mode</span></button></header>
+<nav class="workspace-tabs" aria-label="Workspace"><button id="lab-tab" aria-pressed="true" type="button">AI Lab</button><button id="advisor-tab" aria-pressed="false" type="button">Live Advisor</button></nav>
+<main id="lab-panel">
+<section id="lab-setup" class="configuration">
+<h2>Experiment setup</h2>
+<p>Tune the candidate’s board evaluation and play it against three bots from your chosen opponent profile.</p>
+<form id="setup">
+<div class="experiment-actions">
+<div class="actions"><button id="benchmark" type="submit">Run benchmark</button><button id="search" type="submit">Search weights</button></div>
+<button id="cancel" type="button" hidden>Cancel experiment</button>
+<p id="status" role="status"></p>
+</div>
+<fieldset class="lab-group"><legend>Matchup</legend><div class="run-settings"><div class="setting"><label><span>Candidate preset</span><select id="preset"><option value="">Custom</option><option value="baseline">Baseline</option><option value="growth">Expansion</option><option value="economy">Economy</option><option value="study">Research opening</option><option value="trained">Trained opening (50-game sample)</option></select></label><details class="setting-help"><summary aria-label="About candidate preset">i</summary><p>Load a starting strategy into the candidate controls. Editing a weight or build priority switches the preset to Custom.</p></details></div>
+<div class="setting"><label><span>Opponent profile</span><select id="opponent"><option value="baseline">Baseline</option><option value="growth">Expansion</option><option value="economy">Economy</option><option value="study">Research opening</option><option value="trained">Trained opening (50-game sample)</option></select></label><details class="setting-help"><summary aria-label="About opponent profile">i</summary><p>Chooses the strategy used by all three opponents and by every seat in the self-play comparison.</p></details></div>
+<div class="setting"><label><span>Build priority</span><select id="priority"><option value="city">Cities first</option><option value="settlement">Settlements first</option></select></label><details class="setting-help"><summary aria-label="About build priority">i</summary><p>Chooses which building to try first when a city upgrade and a new settlement are both possible.</p></details></div>
+<div class="setting"><label><span>Candidate seat</span><select id="seating"><option value="all">Rotate all seats</option><option value="0">Seat 1</option><option value="1">Seat 2</option><option value="2">Seat 3</option><option value="3">Seat 4</option></select></label><details class="setting-help"><summary aria-label="About candidate seat">i</summary><p>Fix the candidate to one seat or rotate through all four for each benchmark seed. A single replay uses Seat 1 when rotation is selected.</p></details></div></div></fieldset>
+<fieldset class="lab-group"><legend>Run settings</legend><div class="run-settings"><div class="setting"><label><span>Board seeds</span><input id="games" type="number" required min="2" max="100" step="1" value="12"></label><details class="setting-help"><summary aria-label="About board seeds">i</summary><p>Sets the number of board seeds in each benchmark or search sample. Rotating seats runs four games per seed.</p></details></div>
+<div class="setting"><label><span>Starting seed</span><input id="seed" type="number" required min="0" max="4294967295" step="1" value="2026"></label><details class="setting-help"><summary aria-label="About starting seed">i</summary><p>Sets the first reproducible board and dice sequence. A benchmark uses consecutive seeds, a search tests on the next group of seeds, and a single replay uses this seed directly.</p></details></div>
+<div class="setting"><label><span>Search trials</span><input id="trials" type="number" required min="2" max="32" step="1" value="8"></label><details class="setting-help"><summary aria-label="About search trials">i</summary><p>Sets how many strategies Search weights evaluates, including the current candidate and the opponent profile.</p></details></div></div><p>Search ranks candidates by training wins and tests the winner on separate seeds.</p></fieldset>
+<details class="lab-options" id="lab-weights"><summary>Placement weights</summary><div class="setting"><label><span>Opening model</span><select id="opening"><option value="classic">Classic weights</option><option value="study">Research opening</option><option value="trained">Trained opening (50-game sample)</option></select></label><details class="setting-help"><summary aria-label="About opening model">i</summary><p>Research opening uses aggregate findings from 10,000 four-player and 5,000 three-player bot games. It emphasizes ore, wood, and ports and scores the two starting settlements together. The trained opening uses a small public sample of individual games.</p></details></div><div class="run-settings"><div class="setting"><label><span>Production</span><input id="production" type="number" required min="0.1" max="5" step="0.1" value="1"></label><details class="setting-help"><summary aria-label="About production">i</summary><p>Rewards intersections next to numbers that roll more often. Six and eight bring the most production.</p></details></div>
+<div class="setting"><label><span>Resource diversity</span><input id="diversity" type="number" required min="0" max="15" step="0.1" value="3"></label><details class="setting-help"><summary aria-label="About resource diversity">i</summary><p>Rewards intersections that produce several different resources. Each resource type at an intersection counts once.</p></details></div>
+<div class="setting"><label><span>Expansion access</span><input id="expansion" type="number" required min="0" max="15" step="0.1" value="2"></label><details class="setting-help"><summary aria-label="About expansion access">i</summary><p>Rewards intersections with more adjoining road connections. A higher weight favors locations with more ways to expand.</p></details></div>
+<div class="setting"><label><span>New resource access</span><input id="balance" type="number" required min="0" max="15" step="0.1" value="0"></label><details class="setting-help"><summary aria-label="About new resource access">i</summary><p>Rewards intersections that produce resources the player cannot already produce from their buildings.</p></details></div></div></details>
+<details class="lab-options" id="rules"><summary>Game rules</summary><div class="run-settings"><div class="setting"><label><span>Victory points</span><input id="target" type="number" required min="3" max="13" step="1" value="10"></label><details class="setting-help"><summary aria-label="About victory points">i</summary><p>Ends the game as soon as the active player reaches this many victory points.</p></details></div>
+<div class="setting"><label><span>Turn cap</span><input id="turnLimit" type="number" required min="20" max="1000" step="1" value="400"></label><details class="setting-help"><summary aria-label="About turn cap">i</summary><p>Stops the game after this many player turns. A game that reaches the cap without a winner counts toward average points and awards zero wins.</p></details></div>
+<div class="setting"><label><span>Bank trade</span><select id="tradeRate"><option value="4">4:1</option><option value="3">3:1</option><option value="2">2:1</option><option value="0">Off</option></select></label><details class="setting-help"><summary aria-label="About bank trade">i</summary><p>Sets how many identical cards the bank takes for one card of another resource. Choose Off to disable bank trading.</p></details></div>
+<div class="setting"><label><span>Player trading</span><select id="playerTrading"><option value="on">On</option><option value="off">Off</option></select></label><details class="setting-help"><summary aria-label="About player trading">i</summary><p>Bots offer one-for-one trades when both can exchange a surplus card for one they need. This works independently of bank trading.</p></details></div>
+<div class="setting"><label><span>Ports</span><select id="usePorts"><option value="on">On</option><option value="off">Off</option></select></label><details class="setting-help"><summary aria-label="About ports">i</summary><p>A coastal settlement or city unlocks that port. Generic ports offer 3:1 trades and specialized ports offer 2:1 for their resource. Bank trade must be enabled.</p></details></div>
+<div class="setting"><label><span>Robber</span><select id="useRobber"><option value="on">On</option><option value="off">Off</option></select></label><details class="setting-help"><summary aria-label="About robber">i</summary><p>When enabled, a seven makes players with more than seven cards discard half, then moves the robber to block production and can trigger a steal.</p></details></div>
+<div class="setting"><label><span>Development cards</span><select id="development"><option value="on">On</option><option value="off">Off</option></select></label><details class="setting-help"><summary aria-label="About development cards">i</summary><p>Bots buy cards from a 25-card deck and can play one eligible action card per turn. Victory Point cards count toward the owner’s score.</p></details></div>
+<div class="setting"><label><span>Bonus points</span><select id="bonuses"><option value="on">On</option><option value="off">Off</option></select></label><details class="setting-help"><summary aria-label="About bonus points">i</summary><p>Longest Road and Largest Army each award two points. They require at least five connected roads or three played Knights, respectively.</p></details></div></div></details>
+</form>
+</section>
+<section id="lab-replay" class="board-panel">
+<div class="board-heading"><div><h2>Game replay</h2><p id="game-detail"></p><p id="replay-mechanics"></p></div><button id="simulate" type="button">Simulate from setup</button></div>
+<canvas id="board" width="720" height="570" role="img" aria-label="Hex board showing tiles, roads and buildings"></canvas>
+<div id="legend"></div>
+<div class="replay-controls"><button id="back" type="button" aria-label="Previous turn">←</button><button id="play" type="button">Play</button><button id="forward" type="button" aria-label="Next turn">→</button><label>Turn <input id="turn" type="range" min="0" max="1" value="1"></label></div>
+</section>
+<section id="lab-results" class="results">
+<div class="result-heading"><div><h2>Experiment results</h2><p id="result-info">Run an experiment to compare the candidate with opponent self-play.</p></div><button id="export" disabled>Export JSON</button></div>
+<div class="table-wrapper"><table><thead><tr><th scope="col">Policy</th><th scope="col">Wins</th><th scope="col">Win rate</th><th scope="col">Mean VP</th><th scope="col">Turn caps</th><th scope="col">Port trades</th><th scope="col">Player trades</th><th scope="col">Dev cards bought / played</th><th scope="col">Games with road / army bonus</th></tr></thead><tbody id="results"><tr><td colspan="9" class="results-empty">No experiment results yet.</td></tr></tbody></table></div>
+<details id="trial-details" hidden><summary>Training leaderboard</summary><div class="table-wrapper"><table><thead><tr><th>Rank</th><th>Production</th><th>Diversity</th><th>Expansion</th><th>New resources</th><th>Priority</th><th>Opening</th><th>Win rate</th><th>Mean VP</th></tr></thead><tbody id="trial-results"></tbody></table></div></details>
+</section>
+</main>
+<main id="advisor-panel" class="advisor-setup-mode" hidden>
+<nav class="advisor-tabs" aria-label="Live Advisor workspace"><button id="live-setup-tab" type="button" aria-pressed="true">Board Setup</button><button id="live-lite-tab" type="button" aria-pressed="false">Quick Tracking</button><button id="live-play-tab" type="button" aria-pressed="false">Complicated Tracking</button></nav>
+<div id="live-quick-turn-slot" class="quick-turn-slot" hidden></div>
+<div id="live-controls-pane" class="live-controls-pane" role="region" aria-label="Live Advisor controls" tabindex="0">
+<section id="live-setup-panel" class="live-setup">
+<h2>Board setup</h2>
+<div class="live-group">
+<h3>Players and terrain</h3>
+<label class="player-count-label">Number of players <select id="live-player-count"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+<div class="live-actions"><button type="button" id="live-blank">Blank terrain</button><button type="button" id="live-sample">Sample terrain</button><button type="button" id="live-randomize">Randomize board</button></div>
+<label class="player-count-label">Opening advice <select id="live-opening"><option value="classic">Classic weights</option><option value="study">Research opening</option><option value="trained">Trained opening (50-game sample)</option></select></label>
+<p>Supports two to six seats on the standard board. Reducing the count clears pieces and hands for removed seats and can be undone.</p>
+</div>
+<div class="live-group">
+<h3>Tile brush</h3>
+<div class="run-settings">
+<label>Brush <select id="live-tile-brush"><option value="off">Off</option><option value="terrain">Terrain</option><option value="number">Number token</option></select></label>
+<label id="live-brush-terrain-field" hidden>Terrain <select id="live-brush-terrain"><option value="0">Wood</option><option value="1">Brick</option><option value="2">Sheep</option><option value="3">Wheat</option><option value="4">Ore</option><option value="-1">Desert</option><option value="-2">Unknown</option></select></label>
+<label id="live-brush-number-field" hidden>Number <select id="live-brush-number"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option value="0">Clear number</option></select></label>
+</div>
+<p>Pick a terrain or number and click any tile to apply it. Your brush stays selected for the next tile.</p>
+</div>
+<div class="live-group">
+<h3>Board tools</h3>
+<div class="live-actions" id="live-tools" aria-label="Board tools"><button type="button" data-tool="tile">Terrain</button><button type="button" data-tool="number">Numbers</button><button type="button" data-tool="building">Buildings</button><button type="button" data-tool="road">Roads</button><button type="button" data-tool="robber">Robber</button><button type="button" data-tool="port">Ports</button></div>
+<label class="inline-setting live-paint-setting"><input type="checkbox" id="live-paint"> Paint mode</label>
+<p>Paint applies the selected edit on each click. Turn it off to open a feature’s editor by clicking the board.</p>
+<div id="live-editor-dock"><form id="live-editor">
+<div class="run-settings">
+<label id="live-edit-type" hidden>Edit <select id="live-tool"><option value="tile">Terrain and number</option><option value="number">Number token</option><option value="building">Settlement or city</option><option value="road">Road</option><option value="robber">Robber</option><option value="port">Port</option></select></label>
+<label id="live-location-label">Tile ID<input id="live-location" type="number" min="1" max="19" value="1" required></label>
+</div>
+<div class="run-settings" id="live-tile-fields">
+<label id="live-terrain-field">Terrain <select id="live-terrain"><option value="-2">Unknown</option><option value="0">Wood</option><option value="1">Brick</option><option value="2">Sheep</option><option value="3">Wheat</option><option value="4">Ore</option><option value="-1">Desert</option></select></label>
+<label>Number <select id="live-number"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+</div>
+<div class="run-settings" id="live-piece-fields" hidden>
+<label>Owner <select id="live-owner"><option value="0">Seat 1</option><option value="1">Seat 2</option><option value="2">Seat 3</option><option value="3">Seat 4</option><option value="-1">Empty</option></select></label>
+<label id="live-kind-field">Building <select id="live-kind"><option value="1">Settlement</option><option value="2">City</option></select></label>
+</div>
+<label id="live-port-field" hidden>Port <select id="live-port"><option value="-2">None</option><option value="-1">Generic 3:1</option><option value="0">Wood 2:1</option><option value="1">Brick 2:1</option><option value="2">Sheep 2:1</option><option value="3">Wheat 2:1</option><option value="4">Ore 2:1</option></select></label>
+<label id="live-pay-field" class="inline-setting" hidden><input id="live-pay-build" type="checkbox" checked> Deduct build cost from this player’s hand</label>
+<p id="live-payment-status" role="alert" hidden></p>
+<div class="live-actions"><button type="submit">Apply edit</button><button id="live-place-robber" type="button" hidden>Move robber here</button></div>
+</form></div>
+</div>
+<details class="live-reset"><summary>Reset game tracking</summary><button type="button" id="live-clear">Clear pieces and rolls</button></details>
+</section>
+<div id="live-full-turn-slot" hidden></div>
+<section id="live-rolls-section" class="live-rolls" hidden>
+<div class="panel-heading"><div><h2>Turn and dice</h2><p id="live-turn-status"></p></div><div class="turn-header-actions"><button id="live-next-turn" type="button">Next turn →</button><button id="live-reset-game" type="button">Reset game</button></div></div>
+<div class="run-settings turn-settings"><label>Active player <select id="live-active-seat"></select></label><label class="inline-setting full-tracking-control"><input id="live-follow-seat" type="checkbox"> Build for active player</label></div>
+<div class="run-settings live-perspective">
+<label>Your seat <select id="live-seat"><option value="0">Seat 1</option><option value="1">Seat 2</option><option value="2">Seat 3</option><option value="3">Seat 4</option></select></label>
+<label class="full-tracking-control">Phase <select id="live-phase"><option value="setup">Starting placement</option><option value="play">During play</option></select></label>
+</div>
+<form id="live-dice"><div id="live-roll-buttons" aria-label="Dice total"></div></form>
+<p id="live-last-roll" role="status">No rolls logged.</p>
+<div id="live-seven-panel" class="seven-panel" hidden>
+<p id="live-seven-note"></p>
+<div class="live-actions"><button id="live-seven-discard" type="button">Record my discard</button><button id="live-seven-robber" type="button">Pick robber tile</button><button id="live-seven-steal" type="button">Record steal</button></div>
+</div>
+<div class="live-actions turn-actions">
+<button id="live-sync-hand" type="button">Sync my hand</button><button id="live-record-trade" type="button">Record trade</button><button id="live-buy-active" type="button">Buy dev card</button><button id="live-move-robber" type="button" aria-pressed="false">Move robber</button>
+</div>
+<details class="full-tracking-control"><summary>Recent rolls</summary><ol id="live-roll-log"></ol></details>
+<details class="full-tracking-control"><summary>Game activity</summary><ol id="live-activity"></ol></details>
+</section>
+<section id="live-lite-hand" class="quick-hand-panel" hidden>
+<div class="panel-heading"><h2>My hand</h2><label class="inline-setting"><input id="live-lite-estimates" type="checkbox"> Consult opponent estimates</label></div>
+<div id="live-lite-cards"></div>
+</section>
+<section id="live-advice-section" class="live-advice" hidden>
+<h2>Recommended actions</h2>
+<p id="live-score-context"></p>
+<p id="live-advice-uncertainty"></p>
+<p id="live-tracked-goal" hidden></p>
+<div id="live-advice-list" aria-label="Ranked recommendations"></div>
+</section>
+<section id="live-hand-section" class="live-hand-panel" hidden>
+<h2>Hands and development cards</h2>
+<div class="run-settings"><label>Hand to edit <select id="live-hand-seat"></select></label><label class="inline-setting"><input type="checkbox" id="live-opponent-hands"> Use opponent estimates in advice</label></div>
+<p id="live-hand-note"></p>
+<div class="live-hand" id="live-hand"></div>
+<details id="live-dev"><summary>Your development cards</summary><p>Enter action cards you can already play. Cards you identify when purchasing are held until your next turn.</p><div class="live-hand" id="live-dev-hand"></div><div class="live-actions"><button id="live-new-turn" type="button">Start my next turn</button><button id="live-dev-identify" type="button" hidden>Identify a dev card</button><button id="live-dev-used" type="button">Mark recommended card played</button></div><p id="live-dev-status"></p></details>
+</section>
+</div>
+<section class="live-board-panel" aria-label="Live board panel">
+<div class="live-board-toolbar">
+<h2>Live board</h2>
+<div class="live-board-tools">
+<button id="live-open-editor" type="button">Edit by ID</button>
+<button id="live-undo" type="button">Undo</button>
+<div class="live-zoom" role="group" aria-label="Board zoom"><button id="live-zoom-out" type="button" aria-label="Zoom out">−</button><button id="live-zoom-fit" type="button" aria-label="Fit board to panel">Fit</button><button id="live-zoom-in" type="button" aria-label="Zoom in">+</button></div>
+</div>
+<p id="live-status" role="status"></p>
+</div>
+<div id="live-board-scroll" class="live-board-scroll" role="region" aria-label="Scrollable game board" tabindex="0">
+<p id="live-board-help">Click a corner, road, number, tile, or port to edit it.</p>
+<div id="live-board-view" class="live-board-viewport"><canvas id="live-board" width="560" height="500" aria-label="Live hex board. Use Edit by ID for keyboard input."></canvas></div>
+<div class="live-resource-summary live-scoreboard" id="live-scoreboard">
+<h3>Score and bonuses</h3>
+<div class="live-resource-table"><table aria-label="Score and bonuses by player"><thead><tr><th scope="col">Player</th><th scope="col">VP</th><th scope="col">Longest open route</th><th scope="col">Knights played</th></tr></thead><tbody id="live-score-rows"></tbody></table></div>
+</div>
+<div class="live-resource-summary" id="live-cards-summary">
+<h3>Tracked cards</h3>
+<p>Other players’ totals are estimates based on recorded activity. Keep your own count current with the hand controls.</p>
+<p>Rolls add resources. Recorded builds and development purchases deduct their costs. Use + or − for trades and other hand changes.</p>
+<div class="live-resource-table">
+<table aria-label="Tracked resource and development cards by player">
+<thead><tr id="live-resource-columns"><th scope="col">Player</th></tr></thead>
+<tbody id="live-resource-rows"></tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="live-seat-bar"><div id="live-legend" role="group" aria-label="Choose a seat for quick placement"></div>
+<p id="live-seat-tip" role="status"></p></div>
+</section>
+<dialog id="live-popup" aria-labelledby="live-popup-title"><div class="live-popup-heading"><h2 id="live-popup-title">Edit board</h2><button id="live-popup-close" type="button" aria-label="Close editor">×</button></div><div id="live-popup-fields"></div></dialog>
+<dialog id="live-dev-popup" aria-labelledby="live-dev-popup-title"><div class="live-popup-heading"><h2 id="live-dev-popup-title">Development card</h2><button id="live-dev-popup-close" type="button" aria-label="Close development card editor">×</button></div><form id="live-dev-popup-form"><label>Card type <select id="live-dev-popup-kind" required></select></label><button id="live-dev-popup-apply" type="submit">Apply</button></form></dialog>
+<dialog id="live-trade-popup" aria-labelledby="live-trade-title">
+<div class="live-popup-heading"><h2 id="live-trade-title">Record a trade or transfer</h2><button id="live-trade-close" type="button" aria-label="Close trade editor">×</button></div>
+<form id="live-trade-form">
+<div class="run-settings"><label>Player <select id="live-trade-from"></select></label><label>Trade with <select id="live-trade-to"></select></label></div>
+<div id="live-trade-cards"></div>
+<p id="live-trade-note"></p><p id="live-trade-error" role="alert"></p>
+<button type="submit">Apply trade</button>
+</form>
+</dialog>
+<dialog id="live-reset-popup" aria-labelledby="live-reset-title">
+<h2 id="live-reset-title">Start a fresh game?</h2><p>This randomizes the board and resets all Live Advisor game data. Undo can restore the previous game during this session.</p>
+<div class="live-actions"><button id="live-reset-cancel" type="button" autofocus>Cancel</button><button id="live-reset-confirm" type="button">Reset and randomize</button></div>
+</dialog>
+<dialog id="live-monopoly-popup" aria-labelledby="live-monopoly-title">
+<h2 id="live-monopoly-title">Resolve Monopoly</h2><p id="live-monopoly-note"></p>
+<form id="live-monopoly-form"><div id="live-monopoly-counts" class="run-settings"></div><div class="live-actions"><button id="live-monopoly-cancel" type="button">Cancel</button><button type="submit">Take cards and play Monopoly</button></div></form>
+</dialog>
+<dialog id="live-action-preview" aria-labelledby="live-action-title">
+<h2 id="live-action-title"></h2><p id="live-action-effect"></p>
+<div class="live-actions"><button id="live-action-cancel" type="button" autofocus>Cancel</button><button id="live-action-confirm" type="button">Record after doing this</button></div>
+</dialog>
+<dialog id="live-hand-sync-popup" aria-labelledby="live-hand-sync-title">
+<div class="live-popup-heading"><h2 id="live-hand-sync-title">Sync my hand</h2><button id="live-hand-sync-close" type="button" aria-label="Close hand editor">×</button></div>
+<p id="live-hand-sync-note"></p>
+<form id="live-hand-sync-form"><div id="live-hand-sync-fields" class="hand-sync-fields"></div>
+<p id="live-hand-sync-error" role="alert"></p><button id="live-hand-sync-apply" type="submit">Save my hand</button></form>
+</dialog>
+</main>
+<footer>AI Lab models port trades, player trades, development cards, Longest Road, and Largest Army. Live Advisor estimates production and build options from the board and hands you enter.</footer>
+</body></html>
